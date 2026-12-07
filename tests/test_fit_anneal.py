@@ -94,6 +94,76 @@ def test_fit_anneal_keeps_best_ask(monkeypatch: pytest.MonkeyPatch):
     assert opt["x"] == pytest.approx(1.0)
 
 
+def test_fit_anneal_forwards_coverage_controls(monkeypatch: pytest.MonkeyPatch):
+    captured: dict[str, object] = {}
+    calls = 0
+
+    def fake_minimize(fun: object, x0: object, **kwargs: object) -> None:
+        assert callable(fun)
+        captured["x0"] = x0
+        captured.update(kwargs)
+        val = fun(np.array([1.25]))
+        assert isinstance(val, float)
+
+    def objective(p: dict[str, float]) -> float:
+        nonlocal calls
+        calls += 1
+        return (p["x"] - 1.0) ** 2
+
+    monkeypatch.setattr("anneal.minimize", fake_minimize)
+    fitter = Fitter(objective, {"x": 2.0}, bounds={"x": (0.0, 4.0)})
+    opt = fitter.fit_anneal(
+        budget=20,
+        replicas=5,
+        history="none",
+        jac=False,
+        coverage_shared=True,
+        coverage_radius=0.25,
+        coverage_neighbors=1,
+    )
+    assert calls == 1
+    assert captured["jac"] is None
+    assert captured["history"] == "none"
+    assert captured["coverage_shared"] is True
+    assert captured["coverage_radius"] == pytest.approx(0.25)
+    assert captured["coverage_neighbors"] == 1
+    assert opt["x"] == pytest.approx(1.25)
+
+    captured.clear()
+    fitter.fit_anneal(
+        budget=10,
+        replicas=2,
+        jac=False,
+        coverage_shared=False,
+        coverage_neighbors=0,
+    )
+    assert captured["coverage_shared"] is False
+    assert captured["coverage_neighbors"] == 0
+    assert "coverage_radius" not in captured
+
+
+def test_fit_anneal_rejects_invalid_coverage_controls_before_callbacks():
+    calls = 0
+
+    def objective(p: dict[str, float]) -> float:
+        nonlocal calls
+        calls += 1
+        return float(p["x"] ** 2)
+
+    fitter = Fitter(objective, {"x": 1.0}, bounds={"x": (-2.0, 2.0)})
+    with pytest.raises(TypeError, match="coverage_shared"):
+        fitter.fit_anneal(budget=8, replicas=2, jac=False, coverage_shared="yes")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="coverage_radius"):
+        fitter.fit_anneal(budget=8, replicas=2, jac=False, coverage_radius=-0.1)
+    with pytest.raises(ValueError, match="coverage_radius"):
+        fitter.fit_anneal(budget=8, replicas=2, jac=False, coverage_radius=float("nan"))
+    with pytest.raises(TypeError, match="coverage_neighbors"):
+        fitter.fit_anneal(budget=8, replicas=2, jac=False, coverage_neighbors=True)
+    with pytest.raises(ValueError, match="coverage_neighbors"):
+        fitter.fit_anneal(budget=8, replicas=2, jac=False, coverage_neighbors=-1)
+    assert calls == 0
+
+
 def test_lj13_computer_returns_energy():
     r = 2.0 ** (1.0 / 6.0)
     atoms = LJ13IcoFactory(r)()

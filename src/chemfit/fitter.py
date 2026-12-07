@@ -677,6 +677,10 @@ class Fitter:
         history: str = "shared",
         jac: Callable[[npt.NDArray], npt.NDArray] | Literal[False] | None = None,
         ctx: FitterEvaluateContext | None = None,
+        *,
+        coverage_shared: bool | None = None,
+        coverage_radius: float | None = None,
+        coverage_neighbors: int | None = None,
     ) -> dict[str, Any]:
         """
         Optimize parameters using ``anneal.minimize``.
@@ -703,6 +707,13 @@ class Fitter:
                 portfolio, two or more are communicating values-only
                 hop chains.
             ctx: Optional fitter evaluation context.
+            coverage_shared: Optional override for shared coverage exchange
+                forwarded to ``anneal.minimize``.
+            coverage_radius: Optional normalized RMS interaction radius
+                forwarded to ``anneal.minimize``.
+            coverage_neighbors: Optional direct cyclic neighbourhood radius
+                (0 = all-to-all, positive k = direct ring neighbours within
+                distance k) forwarded to ``anneal.minimize``.
 
         Returns:
             Dictionary of optimized parameter values.
@@ -721,6 +732,31 @@ class Fitter:
         if replicas < 1:
             msg = "replicas must be positive"
             raise ValueError(msg)
+        if coverage_shared is not None and not isinstance(coverage_shared, bool):
+            msg = "coverage_shared must be a bool or None"
+            raise TypeError(msg)
+        if coverage_radius is not None:
+            if isinstance(coverage_radius, bool) or not isinstance(
+                coverage_radius, Real
+            ):
+                msg = "coverage_radius must be a finite real number or None"
+                raise TypeError(msg)
+            radius_val = float(coverage_radius)
+            if not math.isfinite(radius_val) or radius_val < 0.0:
+                msg = "coverage_radius must be finite and non-negative"
+                raise ValueError(msg)
+            coverage_radius = radius_val
+        if coverage_neighbors is not None:
+            if isinstance(coverage_neighbors, bool) or not isinstance(
+                coverage_neighbors, (int, np.integer)
+            ):
+                msg = "coverage_neighbors must be a non-negative integer or None"
+                raise TypeError(msg)
+            neighbors_val = int(coverage_neighbors)
+            if neighbors_val < 0:
+                msg = "coverage_neighbors must be non-negative"
+                raise ValueError(msg)
+            coverage_neighbors = neighbors_val
 
         flat_params = flatten_dict(self.initial_parameters)
         flat_bounds = flatten_dict(self.bounds)
@@ -760,6 +796,14 @@ class Fitter:
         else:
             hop_jac = jac
 
+        coverage_kwargs: dict[str, Any] = {}
+        if coverage_shared is not None:
+            coverage_kwargs["coverage_shared"] = coverage_shared
+        if coverage_radius is not None:
+            coverage_kwargs["coverage_radius"] = coverage_radius
+        if coverage_neighbors is not None:
+            coverage_kwargs["coverage_neighbors"] = coverage_neighbors
+
         anneal_minimize(
             f_anneal,
             x0,
@@ -770,6 +814,7 @@ class Fitter:
             replicas=replicas,
             history=history,
             store=store,
+            **coverage_kwargs,
         )
         self.tell(self.contexts[0].n_evals)
         # minimize returns the last accepted point of the best replica.
