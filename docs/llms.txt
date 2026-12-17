@@ -1,0 +1,13 @@
+# ChemFit
+
+> Python library for fitting interatomic potentials and hyper-parameters.
+
+## Documentation
+
+- [Documentation Index](index.rst): Overview, installation, tutorials, and API reference.
+- [README](../README.md): Quick start and project overview.
+
+## Source
+
+- `src/chemfit/`: Core optimization and potential fitting package.
+- `tests/`: Unit and Lennard-Jones integration test suite.

@@ -54,3 +54,4 @@ pygments_style = "sphinx"
 html_logo = "src/images/chemfit_logo.svg"
 html_theme = "furo"
 html_static_path = ["src/_static"]
+html_extra_path = ["robots.txt", "llms.txt"]
